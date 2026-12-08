@@ -1,0 +1,12 @@
+{
+  "schema_version": 2,
+  "algorithm_family": "linear_attention",
+  "target_architecture": "ascend950",
+  "implementation_language": "ascendc",
+  "stage": "validation",
+  "issue_type": null,
+  "task": null,
+  "evidence": {},
+  "plan": null,
+  "templates": {}
+}

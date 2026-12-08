@@ -50,6 +50,16 @@ from ._runtime import (
 # strings or otherwise ambiguous scalar conversion are listed here to prevent
 # ctypes from narrowing or mis-converting arguments.
 _GET_WORKSPACE_ARGTYPES = {
+    "aclnnGdnReplaySpec": [
+        *([ctypes.c_void_p] * 10),  # query, key, value, a, b, a_log, dt_bias, h0, qsl, ssm_idx
+        ctypes.c_double,  # scale
+        ctypes.c_double,  # softplusThreshold
+        ctypes.c_bool,  # useQkL2norm
+        ctypes.c_int64,  # nullBlockId
+        ctypes.c_void_p,  # out
+        ctypes.POINTER(ctypes.c_uint64),  # workspaceSize
+        ctypes.POINTER(ctypes.c_void_p),  # executor
+    ],
     "aclnnCausalConv1d": [
         ctypes.c_void_p,  # x
         ctypes.c_void_p,  # weight
@@ -4888,6 +4898,128 @@ def npu_pre_process_bwd_kernel_merged(
             ctx.int_array(cu_seqlens),
             ctypes.c_double(float(scale)),
             ctypes.c_int64(int(chunk_size)),
+            ctx.tensor(out, "out"),
+        ],
+        out,
+    )
+
+
+def npu_gdn_replay_spec(
+    query,
+    key,
+    value,
+    a,
+    b,
+    a_log,
+    dt_bias,
+    h0,
+    query_start_loc,
+    ssm_state_indices,
+    *,
+    scale=1.0,
+    softplus_threshold=20.0,
+    use_qk_l2norm_in_kernel=True,
+    null_block_id=0,
+):
+    """GDN ReplaySSM verify-only decode (``has_history == False``).
+
+    Reads the read-only checkpoint ``h0`` and emits only the verify output
+    ``out = [T, HV, V]``.  It does not replay history and writes no cache.
+    """
+
+    op_name = "npu_gdn_replay_spec"
+    required_dim = 128
+
+    import math
+    import torch
+
+    tensors = {
+        "query": query,
+        "key": key,
+        "value": value,
+        "a": a,
+        "b": b,
+        "a_log": a_log,
+        "dt_bias": dt_bias,
+        "h0": h0,
+        "query_start_loc": query_start_loc,
+        "ssm_state_indices": ssm_state_indices,
+    }
+    for name, tensor in tensors.items():
+        if not isinstance(tensor, torch.Tensor):
+            raise TypeError(f"{op_name}: {name} must be a torch.Tensor, got {type(tensor)!r}.")
+        if tensor.device.type != "npu":
+            raise TypeError(f"{op_name}: {name} must be a torch NPU tensor, got device {tensor.device}.")
+
+    dtype_requirements = {
+        "query": (torch.bfloat16,),
+        "key": (torch.bfloat16,),
+        "value": (torch.bfloat16,),
+        "a": (torch.bfloat16,),
+        "b": (torch.bfloat16,),
+        "a_log": (torch.float32,),
+        "dt_bias": (torch.float32,),
+        "h0": (torch.float32, torch.bfloat16),
+        "query_start_loc": (torch.int32,),
+        "ssm_state_indices": (torch.int32,),
+    }
+    for name, supported_dtypes in dtype_requirements.items():
+        if tensors[name].dtype not in supported_dtypes:
+            supported = ", ".join(str(dtype) for dtype in supported_dtypes)
+            raise TypeError(
+                f"{op_name}: {name} dtype must be one of ({supported}), got {tensors[name].dtype}."
+            )
+
+    shapes = {name: _shape(tensor) for name, tensor in tensors.items()}
+    query_shape = shapes["query"]
+    value_shape = shapes["value"]
+    h0_shape = shapes["h0"]
+    if len(query_shape) != 3 or len(value_shape) != 3 or len(h0_shape) != 4:
+        raise RuntimeError(f"{op_name}: unexpected input rank.")
+    total_tokens, key_heads, key_dim = query_shape
+    value_tokens, value_heads, value_dim = value_shape
+    if shapes["key"] != query_shape:
+        raise RuntimeError(f"{op_name}: key shape must equal query shape.")
+    if value_tokens != total_tokens:
+        raise RuntimeError(f"{op_name}: value token dimension must be {total_tokens}.")
+    if key_dim != required_dim or value_dim != required_dim:
+        raise RuntimeError(f"{op_name}: Dk and Dv must be exactly {required_dim}.")
+    if value_heads % key_heads != 0:
+        raise RuntimeError(f"{op_name}: HV must be an integer multiple of H.")
+    if shapes["a"] != (total_tokens, value_heads) or shapes["b"] != (total_tokens, value_heads):
+        raise RuntimeError(f"{op_name}: a and b must have shape ({total_tokens}, {value_heads}).")
+    if shapes["a_log"] != (value_heads,) or shapes["dt_bias"] != (value_heads,):
+        raise RuntimeError(f"{op_name}: a_log and dt_bias must have shape ({value_heads},).")
+    if h0_shape[1:] != (value_heads, value_dim, key_dim):
+        raise RuntimeError(f"{op_name}: h0 must have shape (N, {value_heads}, {value_dim}, {key_dim}).")
+    if shapes["query_start_loc"][0] < 2:
+        raise RuntimeError(f"{op_name}: query_start_loc must have at least 2 elements.")
+    if shapes["ssm_state_indices"] != (shapes["query_start_loc"][0] - 1,):
+        raise RuntimeError(f"{op_name}: ssm_state_indices must have B = len(query_start_loc) - 1 elements.")
+
+    scale = _optional_float(scale, 1.0)
+    if not math.isfinite(scale):
+        raise RuntimeError(f"{op_name}: scale must be finite, got {scale}.")
+    softplus_threshold = _optional_float(softplus_threshold, 20.0)
+
+    out = _empty(value_shape, value)
+    return _call_aclnn(
+        "aclnnGdnReplaySpec",
+        lambda ctx: [
+            ctx.tensor(query, "query"),
+            ctx.tensor(key, "key"),
+            ctx.tensor(value, "value"),
+            ctx.tensor(a, "a"),
+            ctx.tensor(b, "b"),
+            ctx.tensor(a_log, "a_log"),
+            ctx.tensor(dt_bias, "dt_bias"),
+            ctx.tensor(h0, "h0"),
+            ctx.tensor(query_start_loc, "query_start_loc"),
+            ctx.tensor(ssm_state_indices, "ssm_state_indices"),
+            ctypes.c_double(float(scale)),
+            ctypes.c_double(float(softplus_threshold)),
+            ctypes.c_bool(bool(use_qk_l2norm_in_kernel)),
+            ctypes.c_int64(int(null_block_id)),
             ctx.tensor(out, "out"),
         ],
         out,

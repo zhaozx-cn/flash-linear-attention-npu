@@ -1,0 +1,222 @@
+api: pytorch
+api_type: executor_gdn_replay_spec
+version: v2.1
+name: gdn_replay_spec
+aclnn_name: GdnReplaySpec
+generate: generator_gdn_replay_spec
+dtype_numbers: 49
+extra_numbers: 0
+standard:
+  acc: mixed_tolerance_bm
+  perf: not_key
+inputs:
+  - name: low_precision_marker
+    type: tensor
+    required: true
+    dtypes:
+      values: [bf16]
+    ranges:
+      valid:
+        values: [[0, 0]]
+      invalid:
+        values: []
+    shapes:
+      dim_numbers:
+        values: [1]
+      dim_values:
+        values: [1]
+  - name: fp32_marker
+    type: tensor
+    required: true
+    dtypes:
+      values: [fp32]
+    ranges:
+      valid:
+        values: [[0, 0]]
+      invalid:
+        values: []
+    shapes:
+      dim_numbers:
+        values: [1]
+      dim_values:
+        values: [1]
+  - name: case_spec
+    type: attr
+    required: true
+    dtypes:
+      values: [string]
+    ranges:
+      valid:
+        values: ["{\"B\":1,\"HK\":1,\"HV\":1,\"K\":128,\"N\":2,\"T\":1,\"V\":128,\"block_num\":2,\"case_id\":0,\"data_profile\":\"random\",\"design_id\":\"GRSS-P001\",\"dtype\":\"bf16\",\"input_layout\":\"contiguous\",\"name\":\"s1_h1_hv1_fp32\",\"null_block_id\":0,\"op\":\"gdn_replay_spec\",\"query_start_loc\":[0,1],\"route\":\"ascendc\",\"scale\":0.08838834764831843,\"seed\":20261208,\"seq_lengths\":[1],\"soc\":\"all\",\"softplus_threshold\":20.0,\"state_dtype\":\"fp32\",\"state_indices\":[1],\"use_qk_l2norm\":true}"]
+      invalid:
+        values: []
+  - name: design_id
+    type: attr
+    required: true
+    dtypes:
+      values: [string]
+    ranges:
+      valid:
+        values: ["GRSS-P001"]
+      invalid:
+        values: []
+  - name: dtype
+    type: attr
+    required: true
+    dtypes:
+      values: [string]
+    ranges:
+      valid:
+        values: ["bf16"]
+      invalid:
+        values: []
+  - name: state_dtype
+    type: attr
+    required: true
+    dtypes:
+      values: [string]
+    ranges:
+      valid:
+        values: ["bf16", "fp32"]
+      invalid:
+        values: []
+  - name: input_layout
+    type: attr
+    required: true
+    dtypes:
+      values: [string]
+    ranges:
+      valid:
+        values: ["contiguous", "noncontiguous_qk", "noncontiguous_v_ab", "noncontiguous_qkv_ab", "noncontiguous_metadata", "noncontiguous_h0", "noncontiguous_all"]
+      invalid:
+        values: []
+  - name: B
+    type: attr
+    required: true
+    dtypes:
+      values: [int]
+    ranges:
+      valid:
+        values: [1, 2, 3, 4, 5, 8, 32]
+      invalid:
+        values: []
+  - name: T
+    type: attr
+    required: true
+    dtypes:
+      values: [int]
+    ranges:
+      valid:
+        values: [1, 2, 3, 4, 5, 6, 8, 15, 16, 26, 36, 64, 128]
+      invalid:
+        values: []
+  - name: HK
+    type: attr
+    required: true
+    dtypes:
+      values: [int]
+    ranges:
+      valid:
+        values: [1, 2, 3, 4, 8, 16]
+      invalid:
+        values: []
+  - name: HV
+    type: attr
+    required: true
+    dtypes:
+      values: [int]
+    ranges:
+      valid:
+        values: [1, 2, 4, 6, 8, 16, 64, 256]
+      invalid:
+        values: []
+  - name: K
+    type: attr
+    required: true
+    dtypes:
+      values: [int]
+    ranges:
+      valid:
+        values: [128]
+      invalid:
+        values: [16, 32, 64, 96, 112, 127, 129, 256]
+  - name: V
+    type: attr
+    required: true
+    dtypes:
+      values: [int]
+    ranges:
+      valid:
+        values: [128]
+      invalid:
+        values: [16, 32, 64, 96, 112, 127, 129, 256]
+  - name: block_num
+    type: attr
+    required: true
+    dtypes:
+      values: [int]
+    ranges:
+      valid:
+        values: [2, 4, 8, 16, 32]
+      invalid:
+        values: [0, 1]
+  - name: use_qk_l2norm
+    type: attr
+    required: true
+    dtypes:
+      values: [bool]
+    ranges:
+      valid:
+        values: [false, true]
+      invalid:
+        values: []
+  - name: null_block_id
+    type: attr
+    required: true
+    dtypes:
+      values: [int]
+    ranges:
+      valid:
+        values: [0, 1]
+      invalid:
+        values: []
+  - name: case_id
+    type: attr
+    required: true
+    dtypes:
+      values: [int]
+    ranges:
+      valid:
+        values: [0]
+      invalid:
+        values: []
+  - name: seed
+    type: attr
+    required: true
+    dtypes:
+      values: [int]
+    ranges:
+      valid:
+        values: [20261208]
+      invalid:
+        values: []
+  - name: soc
+    type: attr
+    required: true
+    dtypes:
+      values: [string]
+    ranges:
+      valid:
+        values: ["ascend950"]
+      invalid:
+        values: []
+  - name: route
+    type: attr
+    required: true
+    dtypes:
+      values: [string]
+    ranges:
+      valid:
+        values: ["ascendc"]
+      invalid:
+        values: []

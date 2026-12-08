@@ -1,0 +1,33 @@
+# -----------------------------------------------------------------------------------------------------------
+# Copyright (c) 2026 Tianjin University, Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# -----------------------------------------------------------------------------------------------------------
+
+add_op_to_compiled_list()
+
+if (BUILD_OPEN_PROJECT)
+    target_sources(op_host_aclnnExc PRIVATE
+        gdn_replay_spec_def.cpp
+    )
+endif()
+
+if (BUILD_OPS_RTY_KERNEL) # 回黄kernel
+    add_ops_compile_options(
+        OP_NAME GdnReplaySpec
+        OPTIONS --cce-auto-sync=on
+                -Wno-deprecated-declarations
+    )
+    if("${ASCEND_COMPUTE_UNIT}" STREQUAL "ascend950")
+        add_ops_compile_options(
+            OP_NAME GdnReplaySpec
+            COMPUTE_UNIT Ascend950PR_9599
+            OPTIONS -mllvm -cce-aicore-dcci-before-kernel-end=false
+        )
+    endif()
+else()
+    add_modules_sources(OPTYPE gdn_replay_spec ACLNNTYPE aclnn_exclude)
+endif()
